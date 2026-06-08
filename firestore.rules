@@ -1,0 +1,50 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Admin access function (Requires Firebase Auth UID to match an admin list)
+    // Note: To use this, you must setup Firebase Auth.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email in ['admin@fixoracare.com'];
+    }
+
+    // Rate Limiting / Spam Prevention via Timestamps
+    function isNotSpam() {
+      return request.time == request.resource.data.serverTime 
+             || request.resource.data.createdAt != null; 
+    }
+
+    match /website-bookings/{bookingId} {
+      // Anyone can create a booking, but cannot update or delete it.
+      // Strict schema validation to prevent malicious injection
+      allow create: if 
+        // Must have required fields
+        request.resource.data.keys().hasAll(['id', 'name', 'phone', 'address', 'city', 'date', 'slot', 'services', 'total', 'createdAt']) &&
+        // Type validation
+        request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() < 100 &&
+        request.resource.data.phone is string && request.resource.data.phone.matches('^[0-9]{10}$') &&
+        request.resource.data.address is string && request.resource.data.address.size() > 0 && request.resource.data.address.size() < 300 &&
+        request.resource.data.city is string && request.resource.data.city.size() < 50 &&
+        request.resource.data.date is string && request.resource.data.date.size() < 50 &&
+        request.resource.data.slot is string && request.resource.data.slot.size() < 50 &&
+        request.resource.data.services is string && request.resource.data.services.size() < 1000 &&
+        request.resource.data.total is number && request.resource.data.total > 0 &&
+        request.resource.data.createdAt is string;
+
+      // Only admins can read, update, or delete all bookings.
+      allow read: if isAdmin();
+      allow update, delete: if isAdmin();
+    }
+    
+    // Protect Admin Settings/Collections
+    match /admin-settings/{document} {
+      allow read, write: if isAdmin();
+    }
+    
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

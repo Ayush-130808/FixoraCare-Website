@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny for all file uploads since the MVP does not support uploads
+    // This prevents malicious actors from hosting malware on your storage bucket
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
